@@ -5,7 +5,7 @@ const valid=x=>/^ts-[a-f0-9]{32}$/.test(x);
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,"0")).join("");
 const releaseURL="https://api.github.com/repos/kozmic13/tiger-stream/releases/latest";
 async function release(){
- try{const r=await fetch(releaseURL);if(!r.ok)throw Error();const j=await r.json();const a=j.assets.find(a=>a.name==="TigerStream_Portatil.zip");if(!a)throw Error();$("download").href=a.browser_download_url;$("release").textContent="Download portátil: "+(a.size/1000000).toFixed(1)+" MB";}
+ try{const r=await fetch(releaseURL);if(!r.ok)throw Error();const j=await r.json();const a=j.assets.find(a=>a.name==="TigerStream_Setup.exe")||j.assets.find(a=>a.name==="TigerStream_Portatil.zip");if(!a)throw Error();$("download").href=a.browser_download_url;$("release").textContent=(a.name.endsWith(".exe")?"Instalador Windows: ":"Versão portátil anterior (ZIP): ")+(a.size/1000000).toFixed(1)+" MB";}
  catch{$("release").textContent="O executável ainda não está disponível em Releases. Não há download pronto nesta versão.";}
 }
 $("join").onclick=()=>{try{let u=new URL($("invite").value.trim());if(u.origin!==location.origin||u.pathname!==location.pathname||!valid(u.hash.slice(1)))throw Error();location.hash=u.hash;location.reload();}catch{$("error").textContent="Convite inválido. Use um link Tiger Stream desta página.";}};
