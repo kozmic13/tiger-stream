@@ -85,11 +85,11 @@ sealed class PanelForm:Form{
   var fmt=new WaveFormat(48000,16,2);
   recorder=await new WasapiRecorderBuilder().WithProcessLoopback((uint)source!.Pid,ProcessLoopbackMode.IncludeTargetProcessTree).WithFormat(fmt).WithBufferLength(40).BuildAsync().WaitAsync(TimeSpan.FromSeconds(8));
   if(recorder.WaveFormat.SampleRate!=48000||recorder.WaveFormat.BitsPerSample!=16||recorder.WaveFormat.Channels!=2)throw new Exception("Áudio isolado: formato incompatível.");
-  var buf=new BufferedWaveProvider(fmt){BufferDuration=TimeSpan.FromMilliseconds(100),DiscardOnBufferOverflow=true,ReadFully=true};
-  recorder.DataAvailable+=(data,_,__,___)=>{if(!data.IsEmpty){var b=data.ToArray();buf.AddSamples(b,0,b.Length);}};
+  var buf=new BufferedWaveProvider(fmt,TimeSpan.FromMilliseconds(100)){DiscardOnBufferOverflow=true,ReadFully=true};
+  recorder.DataAvailable+=(data,_)=>{if(!data.IsEmpty)buf.AddSamples(data);};
   var a=Encoder("-hide_banner","-loglevel","warning","-f","s16le","-ar","48000","-ac","2","-i","pipe:0","-vn","-c:a","libopus","-application","lowdelay","-frame_duration","20","-b:a",soundRate.SelectedItem+"k","-f","rtp","-payload_type","111","-flush_packets","1",$"rtp://127.0.0.1:{session!.AudioPort}?pkt_size=1100");audioEncoder=a;
   audioQuit=new CancellationTokenSource();var ct=audioQuit.Token;recorder.StartRecording();
-  _=Task.Run(async()=>{try{byte[] b=new byte[3840];using var t=new PeriodicTimer(TimeSpan.FromMilliseconds(20));while(await t.WaitForNextTickAsync(ct)){buf.Read(b,0,b.Length);await a.StandardInput.BaseStream.WriteAsync(b,ct);}}catch{}});
+  _=Task.Run(async()=>{try{byte[] b=new byte[3840];using var t=new PeriodicTimer(TimeSpan.FromMilliseconds(20));while(await t.WaitForNextTickAsync(ct)){buf.Read(b.AsSpan());await a.StandardInput.BaseStream.WriteAsync(b,ct);}}catch{}});
  }
  async Task PrepareEncoder(){
   if(MessageBox.Show("Na primeira utilização, Tiger Stream precisa baixar o motor de vídeo FFmpeg de sua distribuição oficial. Nenhum instalador ou CMD será aberto. Continuar?","Preparação única",MessageBoxButtons.YesNo)!=DialogResult.Yes)throw new OperationCanceledException("Download cancelado.");
