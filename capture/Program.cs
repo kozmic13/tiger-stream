@@ -165,7 +165,7 @@ sealed class PanelForm:Form{
  }
  static int GetPid(IntPtr h){GetWindowThreadProcessId(h,out uint p);return (int)p;}
  void Restore(){Show();WindowState=FormWindowState.Normal;Activate();}
- int S(int n)=>Math.Max(1,(int)Math.Round(n*uiScale));
+ int S(int n)=>(int)Math.Round(n*uiScale);
  static IntPtr ScreenHandle(Screen s)=>MonitorFromPoint(new Point(s.Bounds.Left+s.Bounds.Width/2,s.Bounds.Top+s.Bounds.Height/2),0);
  static bool SourceValid(Source s)=>s.IsMonitor?Screen.AllScreens.Any(m=>m.DeviceName==s.Monitor&&ScreenHandle(m)==s.Handle):IsWindow(s.Handle)&&GetPid(s.Handle)==s.Pid;
  void SelectMode(int mode){
@@ -182,10 +182,10 @@ sealed class PanelForm:Form{
   if(browserNames.ContainsKey(name)||new[]{"explorer","discord","discordptb","discordcanary","steam","steamwebhelper","epicgameslauncher","eadesktop","battle.net","galaxyclient","ubisoftconnect","upc","riotclientservices","riotclientux","gamebar","applicationframehost","searchhost","systemsettings","taskmgr","notepad","cmd","powershell","windowsterminal","obs64","code","devenv","spotify","teams","ms-teams","slack","telegram","whatsapp","vlc","tigerstream","ffmpeg"}.Contains(name))return false;
   try{
    string path=p.MainModule?.FileName??"";if(path.Length==0)return false;
-   var v=FileVersionInfo.GetVersionInfo(path);string dir=Path.GetDirectoryName(path)??"";
+   string dir=Path.GetDirectoryName(path)??"";
    if(path.Contains(@"\steamapps\common\",StringComparison.OrdinalIgnoreCase)||path.Contains(@"\Epic Games\",StringComparison.OrdinalIgnoreCase)||path.Contains(@"\GOG Games\",StringComparison.OrdinalIgnoreCase)||path.Contains(@"\EA Games\",StringComparison.OrdinalIgnoreCase)||path.Contains(@"\XboxGames\",StringComparison.OrdinalIgnoreCase)||path.Contains(@"\Ubisoft Game Launcher\games\",StringComparison.OrdinalIgnoreCase)||path.Contains(@"\Riot Games\",StringComparison.OrdinalIgnoreCase)||path.Contains(@"\Battle.net\",StringComparison.OrdinalIgnoreCase)&&!name.Contains("agent"))return true;
    if(File.Exists(Path.Combine(dir,"UnityPlayer.dll"))||Directory.Exists(Path.Combine(dir,name+"_Data"))||path.Contains(@"\Binaries\Win64\",StringComparison.OrdinalIgnoreCase)||name.EndsWith("-win64-shipping"))return true;
-   if(new[]{"javaw","java","robloxplayerbeta","minecraft.windows","cs2","valorant-win64-shipping","fortniteclient-win64-shipping","gta5","gta5_enhanced","rdr2","dota2","hl2","eldenring","fc26","fc27","rocketleague","hades","hollow_knight","overwatch","wow","wowclassic","diablo iv","starcraft","league of legends","terraria","stardew valley","retroarch","dolphin","pcsx2","rpcs3","duckstation","project64","snes9x","cemu","ppssppwindows64","ryujinx","xenia"}.Contains(name))return true;
+   if(new[]{"robloxplayerbeta","minecraft.windows","cs2","valorant-win64-shipping","fortniteclient-win64-shipping","gta5","gta5_enhanced","rdr2","dota2","hl2","eldenring","fc26","fc27","rocketleague","hades","hollow_knight","overwatch","wow","wowclassic","diablo iv","starcraft","league of legends","terraria","stardew valley","retroarch","dolphin","pcsx2","rpcs3","duckstation","project64","snes9x","cemu","ppssppwindows64","ryujinx","xenia"}.Contains(name))return true;
    foreach(ProcessModule m in p.Modules){if(new[]{"unityplayer.dll","gameassembly.dll","steam_api64.dll","steam_api.dll","fmodstudio.dll","cryengine.dll","godot.windows.template_release.x86_64.dll"}.Contains(m.ModuleName,StringComparer.OrdinalIgnoreCase))return true;}
   }catch{}return false;
  }
@@ -271,8 +271,8 @@ sealed class PanelForm:Form{
   if(MessageBox.Show($"Compartilhar {s.Title}?\nÁudio: {(useAudio?(s.IsMonitor?"saída padrão do sistema (inclusive outras aplicações)":"processo selecionado e seus filhos"):"sem áudio")}\nQualquer pessoa com o convite pode assistir.","Confirmar",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
   busy=true;start.Enabled=false;LockSource(true);source=s;
   try{File.WriteAllText(logFile,"");session=new PeerSession{WithAudio=useAudio,AnnouncementPeer=botPeer,AnnouncementKey=botKey};session.Status+=m=>{if(!closing&&!IsDisposed)BeginInvoke((Action)(()=>status.Text=m));};await session.Start();if(useAudio)await StartAudio();StartVideo();
-   previous=previousTick=0;timer.Start();stop.Enabled=apply.Enabled=copy.Enabled=watch.Enabled=true;LockSource(true);tray.Visible=true;status.Text="Ao vivo. Copie o convite e envie aos amigos. Minimize para a bandeja.";
-  }catch(Exception e){Stop();status.Text=e.Message;}finally{busy=false;if(session==null){LockSource(false);AudioPolicy();}}
+   previous=previousTick=0;timer.Start();stop.Enabled=apply.Enabled=copy.Enabled=watch.Enabled=true;LockSource(true);tray.Visible=true;status.Text="Conectando vídeo. Copie o convite e envie aos amigos.";
+  }catch(Exception e){Stop();status.Text=e.Message;}finally{busy=false;if(session==null&&!closing){var message=status.Text;LockSource(false);AudioPolicy();status.Text=message;}}
  }
  async Task Apply(){
   if(busy||session==null)return;busy=true;apply.Enabled=false;
