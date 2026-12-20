@@ -9,7 +9,7 @@ using SIPSorcery.Net;
 
 sealed class PeerSession : IDisposable {
  public readonly string Room="ts-"+Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
- public string Invite=>"https://ramongulartevargas.github.io/tiger-stream/#"+Room;
+ public string Invite=>"https://kozmic13.github.io/tiger-stream/#"+Room;
  public readonly UdpClient Video=new(new IPEndPoint(IPAddress.Loopback,0)), Audio=new(new IPEndPoint(IPAddress.Loopback,0));
  public int VideoPort=>((IPEndPoint)Video.Client.LocalEndPoint!).Port;
  public int AudioPort=>((IPEndPoint)Audio.Client.LocalEndPoint!).Port;
