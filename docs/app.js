@@ -27,7 +27,11 @@ function launcher(){
  const beat=setInterval(()=>{if(socket?.readyState===1)socket.send(JSON.stringify({type:"HEARTBEAT"}));},5000);
  start.onclick=()=>{
   clearTimeout(deadline);pending=true;download.hidden=true;$("fallback").hidden=true;$("release").hidden=true;
-  start.href=ready?"tigerstream://open?launch="+id+"&nonce="+challenge:"tigerstream://open";
+  const params=new URLSearchParams();
+  if(ready){params.set("launch",id);params.set("nonce",challenge);}
+  const discord=/^discord=(ts-[a-f0-9]{32})\.([a-f0-9]{32})$/.exec(room);
+  if(discord){params.set("bot",discord[1]);params.set("key",discord[2]);}
+  start.href="tigerstream://open"+(params.size?"?"+params.toString():"");
   status.textContent="Abrindo Tiger Stream… Confirme a solicitação do navegador, se aparecer.";
   deadline=setTimeout(()=>fallback("Não recebemos confirmação de abertura. O aplicativo pode estar ausente, movido ou a confirmação pode ter sido bloqueada."),15000);
  };
