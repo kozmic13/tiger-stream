@@ -1,0 +1,16 @@
+{
+  "name": "tiger-stream-bot",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file=.env bot.js",
+    "test": "node --check bot.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.22.1"
+  }
+}

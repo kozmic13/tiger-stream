@@ -1,0 +1,8 @@
+import {Client,GatewayIntentBits,REST,Routes,ActionRowBuilder,ButtonBuilder,ButtonStyle,EmbedBuilder,MessageFlags} from "discord.js";
+const token=process.env.DISCORD_TOKEN, guild=process.env.DISCORD_GUILD_ID;
+const site="https://ramongulartevargas.github.io/tiger-stream/";
+if(!token||!/^\d{17,20}$/.test(guild||""))throw Error("Execute CONFIGURAR.bat e informe o token e ID do servidor.");
+const client=new Client({intents:[GatewayIntentBits.Guilds]});
+client.once("clientReady",async c=>{try{await new REST({version:"10"}).setToken(token).put(Routes.applicationGuildCommands(c.user.id,guild),{body:[{name:"stream",description:"Abrir o Tiger Stream e iniciar uma transmissão"},{name:"streamhelp",description:"Como usar o Tiger Stream"}]});console.log("Tiger Stream online. Comandos registrados.");}catch(e){console.error("Falha ao registrar comandos:",e.message);process.exit(1);}});
+client.on("interactionCreate",async i=>{if(!i.isChatInputCommand()||!["stream","streamhelp"].includes(i.commandName))return;const embed=new EmbedBuilder().setColor(0x65c936).setTitle("Tiger Stream").setDescription("Abra o capturador portátil, selecione a janela e inicie. Copie o convite gerado e envie aos amigos. O vídeo não passa pelo bot.").setFooter({text:"720p padrão · Até 1080p · P2P experimental"});const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Abrir Tiger Stream").setURL(site));await i.reply({embeds:[embed],components:[row],flags:MessageFlags.Ephemeral}).catch(e=>console.error(e.message));});
+client.login(token).catch(e=>{console.error("Não foi possível entrar no Discord:",e.message);process.exit(1);});
