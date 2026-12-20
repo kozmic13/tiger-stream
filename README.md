@@ -16,3 +16,6 @@ Node.js 22+. Na pasta bot, rode CONFIGURAR.bat, informe token e ID do servidor e
 
 ## Desenvolvimento
 capture/PREPARAR.bat é exclusivo de desenvolvimento e não faz parte do pacote portátil. GitHub Actions compila o aplicativo autocontido. A publicação de teste deve ser explícita. Valide o funcionamento antes de divulgar como estável.
+
+## Anúncio no Discord
+Com /stream, o bot envia um link pessoal temporário. Ao iniciar o vídeo, o aplicativo envia apenas o estado e o identificador da sala ao bot, que publica um botão Assistir no canal original. O botão é retirado ao encerrar ou após aproximadamente 45 segundos sem confirmação de vídeo, se o bot estiver online. Se o bot estiver desligado, use o convite copiado do aplicativo. Nenhum vídeo passa pelo bot. O link pessoal de início não deve ser compartilhado. Requer bot e capturador atualizados; teste integrado pendente.
