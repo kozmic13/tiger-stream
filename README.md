@@ -2,20 +2,17 @@
 
 Página: https://ramongulartevargas.github.io/tiger-stream/
 
-O GitHub hospeda somente a página e, futuramente, o download. O bot não recebe vídeo. O capturador envia diretamente a cada espectador por WebRTC. O upload cresce com o número de espectadores; nenhum vídeo de terceiros passa pelo administrador. PeerJS Cloud e STUN são serviços externos de sinalização e descoberta. Sem TURN: algumas redes não conseguem conectar.
+## Para quem transmite (Windows 11 x64)
+A distribuição portátil terá TigerStream.exe na raiz do ZIP. Extraia uma vez e abra o executável. Não use o botão Code > Download ZIP: ele baixa código-fonte, não o aplicativo. Não é necessário instalar .NET SDK, Node.js, OBS nem executar CMD. O motor FFmpeg é baixado da distribuição oficial na primeira transmissão, após autorização na interface, e armazenado localmente. O arquivo pode ser grande; o tamanho será informado durante o download. Não há executável publicado em Releases até a validação.
 
-## Teste Windows
-1. Baixe o código em Code > Download ZIP e extraia tudo.
-2. Windows 11 x64 recomendado, .NET 10 SDK.
-3. Na pasta capture execute PREPARAR.bat. O script compila o aplicativo e baixa FFmpeg automaticamente (não é OBS).
-4. Abra capture/dist/TigerStream.exe. Escolha uma janela, confirme a transmissão e clique em Assistir. Para áudio de navegador use Chrome separado e uma única aba.
-5. Copie o convite para outro espectador. O aplicativo pode iniciar sem Discord, e fecha ao clicar Encerrar.
-6. Escolha qualidade (240p a 1080p, 720p/60 padrão), FPS e áudio; Aplicar qualidade reinicia apenas os codificadores e pode causar uma breve pausa. Estatísticas RTP aproximadas.
+## Para quem assiste
+Abra o convite no navegador. Nenhum download de aplicativo. O bot não recebe vídeo; cada espectador recebe uma conexão direta do transmissor. O upload do transmissor aumenta com os espectadores. PeerJS e STUN são serviços externos de sinalização e descoberta; sem TURN, algumas redes não conectam.
 
-## Bot
-Node.js 22+. Na pasta bot, rode CONFIGURAR.bat e informe token e ID do servidor. Rode INICIAR.bat. Use /stream. Não envie o .env ao GitHub.
-O link permanente pode ser colocado na descrição do bot e funciona mesmo com o bot offline, se GitHub Pages e a sinalização estiverem disponíveis.
+## Teste de desenvolvimento
+Acesse Actions > Compilar Tiger Stream Windows. Quando uma execução terminar com sucesso, baixe o artefato TigerStream_Portatil e extraia. Abra TigerStream.exe, selecione uma janela, confirme e clique Assistir. Use Chrome separado com uma única aba para áudio de navegador. A resolução pode ser alterada via Aplicar qualidade (pode haver breve pausa). Estatísticas RTP aproximadas. Captura, áudio, reprodução WebRTC e latência inferior a 1 segundo ainda precisam ser testados no Windows. Não confunda artefato de teste com versão estável.
 
-## Publicação
-Settings > Pages > Deploy from a branch > main > /docs > Save.
-Actions contém uma rotina de compilação Windows. O executável ainda não foi publicado em Releases. A versão atual é experimental; o tamanho real, a compilação, o áudio, a conexão externa e a latência inferior a 1 segundo precisam ser comprovados. O download público só deve ser preparado após validar a captura e as licenças.
+## Apenas para o administrador do bot
+Node.js 22+. Na pasta bot, rode CONFIGURAR.bat, informe token e ID do servidor e execute INICIAR.bat. O comando /stream abre a página. Não publique o .env. O link permanente do perfil funciona mesmo com o bot offline, se Pages e sinalização estiverem disponíveis. O capturador é independente.
+
+## Desenvolvimento
+capture/PREPARAR.bat é exclusivo de desenvolvimento e não faz parte do pacote portátil. GitHub Actions compila o aplicativo autocontido. A versão de teste deve ser validada antes de publicar o ZIP em Releases.
