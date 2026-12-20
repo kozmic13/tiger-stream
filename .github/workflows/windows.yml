@@ -6,6 +6,9 @@ on:
     paths: ['capture/**', '.github/workflows/windows.yml']
 permissions:
   contents: read
+concurrency:
+  group: tigerstream-windows
+  cancel-in-progress: true
 jobs:
   windows:
     runs-on: windows-latest
@@ -14,12 +17,27 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Compilar capturador
-        run: dotnet publish capture/TigerStream.csproj -c Release -r win-x64 --self-contained true -o publish
+      - name: Compilar executável portátil
+        run: dotnet publish capture/TigerStream.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o publish
       - name: Verificar bot
         run: node --check bot/bot.js
+      - name: Criar pacote de teste
+        shell: pwsh
+        run: |
+          if (!(Test-Path publish/TigerStream.exe)) { throw 'Executável ausente' }
+          New-Item -ItemType Directory -Path portable | Out-Null
+          Copy-Item publish/TigerStream.exe portable/
+          Get-ChildItem publish -File | Where-Object Name -ne 'TigerStream.exe' | ForEach-Object { Copy-Item $_.FullName portable/ }
+          @'
+          TIGER STREAM - versão experimental
+          Extraia o ZIP e abra TigerStream.exe. Não requer .NET SDK, Node.js nem CMD.
+          Na primeira transmissão, o programa pede autorização para baixar FFmpeg.
+          Windows 11 x64 recomendado. A transmissão e latência ainda não foram validadas.
+          '@ | Set-Content portable/LEIA-ME.txt -Encoding utf8
+          Compress-Archive -Path portable/* -DestinationPath TigerStream_Portatil.zip
+          Get-Item TigerStream_Portatil.zip | Select-Object Name,Length
       - uses: actions/upload-artifact@v4
         with:
-          name: TigerStream-Windows-build-sem-ffmpeg
-          path: publish/
+          name: TigerStream_Portatil
+          path: portable/
           if-no-files-found: error
