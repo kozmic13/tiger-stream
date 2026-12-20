@@ -44,6 +44,36 @@ static class Program{
 
 }
 record Source(IntPtr Handle,int Pid,string Title,string Name){public override string ToString()=>Title+" ["+Name+"]";}
+static class Theme{
+ public static readonly Color Background=Color.FromArgb(19,23,21), Surface=Color.FromArgb(28,34,31), Field=Color.FromArgb(37,44,40), Border=Color.FromArgb(61,73,65), Text=Color.FromArgb(238,244,239), Muted=Color.FromArgb(161,176,165), Green=Color.FromArgb(125,219,81), DarkGreen=Color.FromArgb(28,45,25);
+ [DllImport("uxtheme.dll",CharSet=CharSet.Unicode)]static extern int SetWindowTheme(IntPtr hwnd,string app,string? id);
+ [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
+ public static void DarkWindow(IntPtr handle){try{int yes=1;if(DwmSetWindowAttribute(handle,20,ref yes,4)!=0)DwmSetWindowAttribute(handle,19,ref yes,4);}catch{}}
+ public static void DarkControl(IntPtr handle){try{SetWindowTheme(handle,"DarkMode_Explorer",null);}catch{}}
+ public static Label Caption(string text)=>new(){Text=text,AutoSize=true,ForeColor=Muted,Font=new Font("Segoe UI",9),Margin=new Padding(0,0,0,6)};
+ public static void Button(Button b,bool primary=false,bool danger=false){
+  b.FlatStyle=FlatStyle.Flat;b.AutoSize=true;b.MinimumSize=new Size(0,35);b.Padding=new Padding(9,2,9,2);b.Margin=new Padding(0,0,8,0);
+  b.UseVisualStyleBackColor=false;b.Cursor=Cursors.Hand;
+  void Paint(){b.BackColor=!b.Enabled?Surface:primary?Green:danger?Color.FromArgb(68,40,39):Field;b.ForeColor=!b.Enabled?Color.FromArgb(119,135,123):primary?Color.FromArgb(17,30,15):danger?Color.FromArgb(255,190,186):Text;b.FlatAppearance.BorderSize=1;b.FlatAppearance.BorderColor=b.Enabled?(primary?Green:Border):Border;b.FlatAppearance.MouseOverBackColor=primary?Color.FromArgb(151,235,112):Color.FromArgb(49,61,53);b.FlatAppearance.MouseDownBackColor=primary?Color.FromArgb(98,180,60):Surface;}
+  b.EnabledChanged+=(_,_)=>Paint();Paint();
+ }
+}
+sealed class DarkCombo:ComboBox{
+ public DarkCombo(){
+  DropDownStyle=ComboBoxStyle.DropDownList;DrawMode=DrawMode.OwnerDrawFixed;FlatStyle=FlatStyle.Flat;BackColor=Theme.Field;ForeColor=Theme.Text;
+  Font=new Font("Segoe UI",10);ItemHeight=27;IntegralHeight=false;MaxDropDownItems=9;Margin=new Padding(0,0,0,0);Dock=DockStyle.Top;
+  HandleCreated+=(_,_)=>Theme.DarkControl(Handle);
+ }
+ protected override void OnDrawItem(DrawItemEventArgs e){
+  var bg=!Enabled?Theme.Surface:(e.State&DrawItemState.Selected)!=0&&(e.State&DrawItemState.ComboBoxEdit)==0?Theme.DarkGreen:Theme.Field;
+  using(var brush=new SolidBrush(bg))e.Graphics.FillRectangle(brush,e.Bounds);
+  if(e.Index>=0&&e.Index<Items.Count){
+   var r=e.Bounds;r.X+=9;r.Width=Math.Max(1,r.Width-15);
+   TextRenderer.DrawText(e.Graphics,GetItemText(Items[e.Index]),Font,r,Enabled?Theme.Text:Theme.Muted,TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+  }
+  if((e.State&DrawItemState.Focus)!=0&&(e.State&DrawItemState.ComboBoxEdit)==0)e.DrawFocusRectangle();
+ }
+}
 sealed class PanelForm:Form{
  delegate bool EnumProc(IntPtr h,IntPtr l);
  [DllImport("user32.dll")]static extern bool EnumWindows(EnumProc cb,IntPtr l);
@@ -51,7 +81,7 @@ sealed class PanelForm:Form{
  [DllImport("user32.dll")]static extern bool IsWindow(IntPtr h);
  [DllImport("user32.dll")]static extern int GetWindowText(IntPtr h,StringBuilder b,int n);
  [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
- readonly ComboBox sources=new(),resolution=new(),fps=new(),soundRate=new(),codec=new();
+ readonly ComboBox sources=new DarkCombo(),resolution=new DarkCombo(),fps=new DarkCombo(),soundRate=new DarkCombo(),codec=new DarkCombo();
  readonly CheckBox audio=new(){Text="Som apenas do aplicativo escolhido",AutoSize=true};
  readonly Button start=new(){Text="Iniciar transmissão"},stop=new(){Text="Encerrar",Enabled=false},apply=new(){Text="Aplicar qualidade",Enabled=false},copy=new(){Text="Copiar convite",Enabled=false},watch=new(){Text="Assistir",Enabled=false},refresh=new(){Text="Atualizar janelas"},chrome=new(){Text="Chrome separado"};
  readonly Label stats=new(){AutoSize=true},status=new(){AutoSize=false,Height=65,Width=570};
@@ -64,17 +94,36 @@ sealed class PanelForm:Form{
  readonly string logFile=Path.Combine(Path.GetTempPath(),"TigerStream-encoder.log");
  public PanelForm(){
   var cached=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TigerStream","encoder-8.1.2","ffmpeg.exe");if(File.Exists(cached))ffmpeg=cached;
-  Text="Tiger Stream";Size=new Size(650,585);MinimumSize=new Size(640,560);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(17,22,19);ForeColor=Color.Gainsboro;Font=new Font("Segoe UI",10);
-  var panel=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(20),AutoScroll=true};Controls.Add(panel);
-  void Label(string t)=>panel.Controls.Add(new Label{Text=t,AutoSize=true});
-  void Row(params Button[] bs){var row=new FlowLayoutPanel{AutoSize=true};foreach(var b in bs){b.AutoSize=true;b.FlatStyle=FlatStyle.Flat;b.BackColor=Color.FromArgb(35,56,39);b.ForeColor=Color.White;row.Controls.Add(b);}panel.Controls.Add(row);}
-  foreach(var cb in new[]{sources,resolution,fps,soundRate,codec}){cb.DropDownStyle=ComboBoxStyle.DropDownList;cb.Width=565;}
-  Label("Janela ou jogo");panel.Controls.Add(sources);Row(refresh,chrome);
-  Label("Resolução");resolution.Items.AddRange(new object[]{240,360,480,720,1080});resolution.SelectedItem=720;panel.Controls.Add(resolution);
-  Label("FPS");fps.Items.AddRange(new object[]{24,30,60});fps.SelectedItem=60;panel.Controls.Add(fps);
-  Label("Qualidade do áudio (kbps)");soundRate.Items.AddRange(new object[]{64,96,128,192,256});soundRate.SelectedItem=192;panel.Controls.Add(soundRate);panel.Controls.Add(audio);
-  Label("Codificador");codec.Items.AddRange(new object[]{"CPU (compatibilidade)","NVIDIA NVENC","Intel Quick Sync","AMD AMF"});codec.SelectedIndex=0;panel.Controls.Add(codec);
-  panel.Controls.Add(stats);panel.Controls.Add(status);Row(start,apply,stop);Row(copy,watch);
+  Text="Tiger Stream";ClientSize=new Size(640,654);MinimumSize=new Size(625,625);StartPosition=FormStartPosition.CenterScreen;BackColor=Theme.Background;ForeColor=Theme.Text;Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Dpi;MaximizeBox=false;
+  HandleCreated+=(_,_)=>Theme.DarkWindow(Handle);if(IsHandleCreated)Theme.DarkWindow(Handle);
+  var host=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Padding=new Padding(22,18,22,18),BackColor=Theme.Background};Controls.Add(host);
+  var root=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=0,Margin=Padding.Empty,BackColor=Theme.Background};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));host.Controls.Add(root);
+  void Add(Control c,int bottom=12){int row=root.RowCount++;root.RowStyles.Add(new RowStyle(SizeType.AutoSize));c.Margin=new Padding(0,0,0,bottom);c.Dock=DockStyle.Top;root.Controls.Add(c,0,row);}
+  FlowLayoutPanel Buttons(params Button[] bs){var p=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,WrapContents=true,Margin=Padding.Empty,Padding=Padding.Empty,Dock=DockStyle.Top,BackColor=Color.Transparent};foreach(var b in bs)p.Controls.Add(b);return p;}
+  TableLayoutPanel Card(string name){var p=new TableLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=0,Padding=new Padding(15,11,15,12),BackColor=Theme.Surface,Dock=DockStyle.Top};p.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));var label=new Label{Text=name,AutoSize=true,ForeColor=Theme.Green,Font=new Font("Segoe UI Semibold",10),Margin=new Padding(0,0,0,8)};p.Controls.Add(label,0,p.RowCount++);return p;}
+  void Put(TableLayoutPanel p,Control c,int bottom=8){c.Margin=new Padding(0,0,0,bottom);c.Dock=DockStyle.Top;p.Controls.Add(c,0,p.RowCount++);}
+  TableLayoutPanel Field(string name,Control c){var p=new TableLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=2,Dock=DockStyle.Top,Margin=new Padding(0,0,10,0),BackColor=Color.Transparent};p.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));p.Controls.Add(Theme.Caption(name),0,0);p.Controls.Add(c,0,1);return p;}
+  var title=new Label{Text="Tiger Stream",ForeColor=Theme.Text,Font=new Font("Segoe UI Semibold",24),AutoSize=true};Add(title,2);
+  Add(new Label{Text="TRANSMISSÃO DIRETA  •  WEBRTC P2P",ForeColor=Theme.Muted,Font=new Font("Segoe UI",9),AutoSize=true},16);
+  foreach(var button in new[]{refresh,chrome,apply,copy,watch})Theme.Button(button);Theme.Button(start,true);Theme.Button(stop,false,true);
+  var sourceCard=Card("01  /  CONTEÚDO");
+  Put(sourceCard,Field("Janela ou jogo",sources),9);Put(sourceCard,Buttons(refresh,chrome),0);Add(sourceCard);
+  resolution.Items.AddRange(new object[]{240,360,480,720,1080});resolution.SelectedItem=720;
+  fps.Items.AddRange(new object[]{24,30,60});fps.SelectedItem=60;
+  soundRate.Items.AddRange(new object[]{64,96,128,192,256});soundRate.SelectedItem=192;
+  codec.Items.AddRange(new object[]{"CPU (compatibilidade)","NVIDIA NVENC","Intel Quick Sync","AMD AMF"});codec.SelectedIndex=0;
+  var quality=Card("02  /  QUALIDADE");
+  var cols=new TableLayoutPanel{ColumnCount=2,RowCount=2,Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Margin=Padding.Empty,BackColor=Color.Transparent};cols.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));cols.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+  cols.Controls.Add(Field("Resolução (p)",resolution),0,0);cols.Controls.Add(Field("Quadros por segundo",fps),1,0);
+  cols.Controls.Add(Field("Áudio (kbps)",soundRate),0,1);cols.Controls.Add(Field("Codificador",codec),1,1);
+  foreach(Control c in cols.Controls)c.Margin=new Padding(0,0,10,10);
+  Put(quality,cols,0);
+  audio.ForeColor=Theme.Text;audio.BackColor=Color.Transparent;audio.FlatStyle=FlatStyle.Flat;audio.FlatAppearance.CheckedBackColor=Theme.Green;audio.Padding=new Padding(0,2,0,2);Put(quality,audio,0);Add(quality);
+  var monitor=Card("03  /  STATUS");
+  stats.Text="0 espectadores  •  0,00 Mbps  •  0 MB";stats.ForeColor=Theme.Text;stats.Font=new Font("Segoe UI Semibold",10);Put(monitor,stats,5);
+  status.ForeColor=Theme.Muted;status.Font=new Font("Segoe UI",9);status.AutoSize=false;status.Height=42;status.Width=560;status.AutoEllipsis=true;Put(monitor,status,0);Add(monitor);
+  start.Text="Iniciar transmissão";stop.Text="Encerrar";copy.Text="Copiar convite";watch.Text="Assistir";
+  Add(Buttons(start,apply,stop),8);Add(Buttons(copy,watch),0);
   start.Click+=async(_,_)=>await Begin();stop.Click+=(_,_)=>Close();apply.Click+=async(_,_)=>await Apply();copy.Click+=(_,_)=>{if(session!=null)Clipboard.SetText(session.Invite);};watch.Click+=(_,_)=>{if(session!=null)Process.Start(new ProcessStartInfo(session.Invite){UseShellExecute=true});};
   refresh.Click+=(_,_)=>Populate();chrome.Click+=(_,_)=>OpenChrome();sources.SelectedIndexChanged+=(_,_)=>AudioPolicy();
   tray.ContextMenuStrip=new ContextMenuStrip();tray.ContextMenuStrip.Items.Add("Abrir controle",null,(_,_)=>Restore());tray.ContextMenuStrip.Items.Add("Encerrar transmissão",null,(_,_)=>Close());tray.DoubleClick+=(_,_)=>Restore();
