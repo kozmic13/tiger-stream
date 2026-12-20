@@ -1,5 +1,6 @@
 import {Client,GatewayIntentBits,REST,Routes,ActionRowBuilder,ButtonBuilder,ButtonStyle,EmbedBuilder,MessageFlags,PermissionFlagsBits} from "discord.js";
 import {randomBytes} from "node:crypto";
+import {writeFileSync} from "node:fs";
 const token=process.env.DISCORD_TOKEN,guild=process.env.DISCORD_GUILD_ID;
 const site="https://kozmic13.github.io/tiger-stream/";
 if(!token||!/^\d{17,20}$/.test(guild||""))throw Error("Execute CONFIGURAR.bat e informe o token e ID do servidor.");
@@ -10,6 +11,7 @@ let socket,ready=false,beat,reconnect,queue=Promise.resolve();
 const serial=fn=>{queue=queue.then(fn).catch(e=>console.error("Anúncio:",e.message));};
 const roomValid=s=>typeof s==="string"&&/^ts-[a-f0-9]{32}$/.test(s);
 const noMentions={parse:[]};
+if(process.env.TIGER_STREAM_STATUS){const report=()=>{try{writeFileSync(process.env.TIGER_STREAM_STATUS,JSON.stringify({state:client.isReady()&&ready?"online":"connecting",updated:Date.now()}));}catch{}};setInterval(report,3000).unref();report();}
 function card(s,live){
  const embed=new EmbedBuilder().setColor(live?0x65c936:0x59635b).setTitle(live?"🔴 Transmissão ao vivo":"Transmissão encerrada").setDescription("<@"+s.user+">"+(live?" está transmitindo no Tiger Stream.":" encerrou a transmissão.")).setFooter({text:"Tiger Stream · WebRTC P2P"}).setTimestamp(s.started||Date.now());
  const components=live?[new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Assistir transmissão").setURL(site+"#"+s.room))]:[];
