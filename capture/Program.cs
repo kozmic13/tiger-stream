@@ -8,11 +8,13 @@ static class Program{
  [STAThread]static void Main(string[] args){
   ApplicationConfiguration.Initialize();
   try{
-   string? launch=null,nonce=null;
+   string? launch=null,nonce=null,botPeer=null,botKey=null;
    if(args.Length>0){
-    var match=System.Text.RegularExpressions.Regex.Match(args[0],@"\Atigerstream://open/?(?:\?launch=(ts-[a-f0-9]{32})&nonce=([a-f0-9]{32}))?\z");
+    var match=System.Text.RegularExpressions.Regex.Match(args[0],@"\Atigerstream://open/?(?:\?(?:launch=(ts-[a-f0-9]{32})&nonce=([a-f0-9]{32})(?:&bot=(ts-[a-f0-9]{32})&key=([a-f0-9]{32}))?|bot=(ts-[a-f0-9]{32})&key=([a-f0-9]{32})))?\z");
     if(args.Length!=1||!match.Success)throw new Exception("Link inválido.");
     if(match.Groups[1].Success){launch=match.Groups[1].Value;nonce=match.Groups[2].Value;}
+    if(match.Groups[3].Success){botPeer=match.Groups[3].Value;botKey=match.Groups[4].Value;}
+    if(match.Groups[5].Success){botPeer=match.Groups[5].Value;botKey=match.Groups[6].Value;}
    }
    using var mutex=new Mutex(true,@"Local\TigerStream.Capture",out bool first);
    if(!first){if(launch!=null)_=ConfirmLaunch(launch,nonce!).GetAwaiter().GetResult();MessageBox.Show("Tiger Stream já está aberto. Use a janela ou o ícone na bandeja.","Tiger Stream");return;}
@@ -20,7 +22,7 @@ static class Program{
    key.SetValue("","URL:Tiger Stream");key.SetValue("URL Protocol","");
    using var command=key.CreateSubKey(@"shell\open\command");
    command.SetValue("",$"\"{Environment.ProcessPath}\" \"%1\"");
-   using var panel=new PanelForm();
+   using var panel=new PanelForm(botPeer,botKey);
    if(launch!=null)panel.Shown+=async(_,_)=>{await ConfirmLaunch(launch,nonce!);};
    Application.Run(panel);
   }catch(Exception e){MessageBox.Show(e.Message,"Tiger Stream");}
@@ -92,7 +94,9 @@ sealed class PanelForm:Form{
  string ffmpeg=Path.Combine(AppContext.BaseDirectory,"ffmpeg.exe");
  bool preparing;
  readonly string logFile=Path.Combine(Path.GetTempPath(),"TigerStream-encoder.log");
- public PanelForm(){
+ readonly string? botPeer,botKey;
+ public PanelForm(string? announcementPeer=null,string? announcementKey=null){
+  botPeer=announcementPeer;botKey=announcementKey;
   var cached=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TigerStream","encoder-8.1.2","ffmpeg.exe");if(File.Exists(cached))ffmpeg=cached;
   Text="Tiger Stream";ClientSize=new Size(640,654);MinimumSize=new Size(625,625);StartPosition=FormStartPosition.CenterScreen;BackColor=Theme.Background;ForeColor=Theme.Text;Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Dpi;MaximizeBox=false;
   HandleCreated+=(_,_)=>Theme.DarkWindow(Handle);if(IsHandleCreated)Theme.DarkWindow(Handle);
@@ -192,7 +196,7 @@ sealed class PanelForm:Form{
   bool useAudio=audio.Enabled&&audio.Checked;
   if(MessageBox.Show($"Compartilhar a janela {s.Title}?\nÁudio do processo: {useAudio}\nQualquer pessoa com o convite pode assistir.","Confirmar",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
   busy=true;start.Enabled=false;source=s;
-  try{File.WriteAllText(logFile,"");session=new PeerSession{WithAudio=useAudio};session.Status+=m=>{if(!closing&&!IsDisposed)BeginInvoke((Action)(()=>status.Text=m));};await session.Start();if(useAudio)await StartAudio();StartVideo();
+  try{File.WriteAllText(logFile,"");session=new PeerSession{WithAudio=useAudio,AnnouncementPeer=botPeer,AnnouncementKey=botKey};session.Status+=m=>{if(!closing&&!IsDisposed)BeginInvoke((Action)(()=>status.Text=m));};await session.Start();if(useAudio)await StartAudio();StartVideo();
    previous=previousTick=0;timer.Start();stop.Enabled=apply.Enabled=copy.Enabled=watch.Enabled=true;sources.Enabled=refresh.Enabled=chrome.Enabled=audio.Enabled=false;tray.Visible=true;status.Text="Ao vivo. Copie o convite e envie aos amigos. Minimize para a bandeja.";
   }catch(Exception e){Stop();status.Text=e.Message;}finally{busy=false;}
  }
