@@ -17,10 +17,38 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Criar ícone do aplicativo
+        shell: powershell
+        run: .\capture\make-icon.ps1
       - name: Compilar executável portátil
         run: dotnet publish capture/TigerStream.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o publish
       - name: Verificar bot
         run: node --check bot/bot.js
+      - name: Compilar instalador profissional
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar compilador Inno Setup' }
+          }
+          & $iscc capture/setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao gerar instalador' }
+          $setup = Get-Item release/TigerStream_Setup.exe
+          Write-Host "Instalador: $($setup.Length) bytes"
+          if ($setup.Length -gt 60MB) { throw 'Instalador excede 60 MiB; publicação bloqueada' }
+      - name: Testar instalação e desinstalação
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'Tiger Stream smoke test'
+          $args = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $folder + '"'
+          $p = Start-Process release/TigerStream_Setup.exe -ArgumentList $args -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or !(Test-Path "$folder\TigerStream.exe")) { throw 'Instalação falhou' }
+          $reg = (Get-Item 'HKCU:\Software\Classes\tigerstream\shell\open\command').GetValue('')
+          if (!$reg.Contains("$folder\TigerStream.exe")) { throw 'Protocolo não registrado corretamente' }
+          $p = Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Test-Path "$folder\TigerStream.exe")) { throw 'Desinstalação falhou' }
+          if (Test-Path 'HKCU:\Software\Classes\tigerstream') { throw 'Registro não removido' }
       - name: Criar pacote de teste
         shell: pwsh
         run: |
@@ -45,7 +73,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Release-ZIP
-          path: TigerStream_Portatil.zip
+          path: |
+            TigerStream_Portatil.zip
+            release/TigerStream_Setup.exe
           if-no-files-found: error
   public-test-release:
     needs: windows
@@ -61,8 +91,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: v0.5.0-test.${{ github.run_id }}
+          TAG: v0.5.1-test.${{ github.run_id }}
           TARGET: ${{ github.sha }}
         run: |
           test -s TigerStream_Portatil.zip
-          gh release create "$TAG" TigerStream_Portatil.zip --target "$TARGET" --title "Tiger Stream - teste experimental" --notes "Versão para testes em Windows 64 bits. Compilação validada; transmissão, áudio, latência e abertura automática ainda precisam de teste real. Não é uma versão estável. O motor FFmpeg é baixado separadamente na primeira utilização." --latest
+          test -s release/TigerStream_Setup.exe
+          gh release create "$TAG" TigerStream_Portatil.zip release/TigerStream_Setup.exe --target "$TARGET" --title "Tiger Stream - teste experimental" --notes "Instalador em português para Windows 11 x64, com atalho e registro do protocolo. Interface escura redesenhada. Compilação e instalação automatizada validadas; transmissão, áudio, latência e abertura automática ainda precisam de teste real. Não é uma versão estável. O motor FFmpeg é baixado separadamente na primeira utilização." --latest
