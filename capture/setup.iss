@@ -1,7 +1,7 @@
 [Setup]
 AppId=TigerStream.Cosmic13.Windows
 AppName=Tiger Stream
-AppVersion=0.5.1
+AppVersion=0.6.0
 AppPublisher=Tiger Stream
 AppPublisherURL=https://kozmic13.github.io/tiger-stream/
 AppSupportURL=https://github.com/kozmic13/tiger-stream/issues
