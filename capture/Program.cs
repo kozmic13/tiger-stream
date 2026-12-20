@@ -34,8 +34,10 @@ sealed class PanelForm:Form{
  PeerSession? session; Process? video,audioEncoder; WasapiRecorder? recorder;CancellationTokenSource? audioQuit;
  Source? source;int isolatedPid;bool closing,busy;long previous;long previousTick;
  string ffmpeg=Path.Combine(AppContext.BaseDirectory,"ffmpeg.exe");
+ bool preparing;
  readonly string logFile=Path.Combine(Path.GetTempPath(),"TigerStream-encoder.log");
  public PanelForm(){
+  var cached=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TigerStream","encoder-8.1.2","ffmpeg.exe");if(File.Exists(cached))ffmpeg=cached;
   Text="Tiger Stream";Size=new Size(650,585);MinimumSize=new Size(640,560);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(17,22,19);ForeColor=Color.Gainsboro;Font=new Font("Segoe UI",10);
   var panel=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(20),AutoScroll=true};Controls.Add(panel);
   void Label(string t)=>panel.Controls.Add(new Label{Text=t,AutoSize=true});
@@ -89,9 +91,28 @@ sealed class PanelForm:Form{
   audioQuit=new CancellationTokenSource();var ct=audioQuit.Token;recorder.StartRecording();
   _=Task.Run(async()=>{try{byte[] b=new byte[3840];using var t=new PeriodicTimer(TimeSpan.FromMilliseconds(20));while(await t.WaitForNextTickAsync(ct)){buf.Read(b,0,b.Length);await a.StandardInput.BaseStream.WriteAsync(b,ct);}}catch{}});
  }
+ async Task PrepareEncoder(){
+  if(MessageBox.Show("Na primeira utilização, Tiger Stream precisa baixar o motor de vídeo FFmpeg de sua distribuição oficial. Nenhum instalador ou CMD será aberto. Continuar?","Preparação única",MessageBoxButtons.YesNo)!=DialogResult.Yes)throw new OperationCanceledException("Download cancelado.");
+  var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TigerStream","encoder-8.1.2");
+  Directory.CreateDirectory(path);var target=Path.Combine(path,"ffmpeg.exe");ffmpeg=target;
+  if(File.Exists(target))return;
+  var temp=Path.Combine(path,Guid.NewGuid()+".zip");
+  try{
+   using var client=new HttpClient{Timeout=TimeSpan.FromMinutes(15)};
+   using var response=await client.GetAsync("https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/ffmpeg-8.1.2-full_build.zip",HttpCompletionOption.ResponseHeadersRead);
+   response.EnsureSuccessStatusCode();long size=response.Content.Headers.ContentLength??0,done=0;var block=new byte[131072];
+   using(var input=await response.Content.ReadAsStreamAsync())using(var output=File.Create(temp)){
+    int n;while((n=await input.ReadAsync(block))>0){await output.WriteAsync(block.AsMemory(0,n));done+=n;status.Text=$"Preparando motor de vídeo: {done/1000000d:F0} MB"+(size>0?$" / {size/1000000d:F0} MB":"");}
+   }
+   status.Text="Verificando integridade...";
+   using(var file=File.OpenRead(temp)){var hash=Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(file));if(hash!="B8CDEFAB5F50590A076C27C2B56B0294A0E6154FADED28BA1BA05EBC4F801F57")throw new IOException("Checksum incorreto; arquivo rejeitado.");}
+   await Task.Run(()=>{using var zip=System.IO.Compression.ZipFile.OpenRead(temp);var entry=zip.Entries.Single(e=>e.FullName.EndsWith("/bin/ffmpeg.exe",StringComparison.OrdinalIgnoreCase));using var input=entry.Open();using(var output=File.Create(target+".tmp"))input.CopyTo(output);File.Move(target+".tmp",target,true);});
+   status.Text="Motor de vídeo preparado.";
+  }finally{if(File.Exists(temp))File.Delete(temp);if(File.Exists(target+".tmp"))File.Delete(target+".tmp");}
+ }
  async Task Begin(){
   if(busy||session!=null||sources.SelectedItem is not Source s)return;
-  if(!File.Exists(ffmpeg)){status.Text="ffmpeg.exe ausente. Execute o preparador do pacote.";return;}
+  if(!File.Exists(ffmpeg)){if(preparing)return;preparing=true;start.Enabled=false;try{await PrepareEncoder();}catch(Exception ex){status.Text="Falha ao preparar vídeo: "+ex.Message;return;}finally{preparing=false;start.Enabled=true;}}
   if(!IsWindow(s.Handle)||GetPid(s.Handle)!=s.Pid)return;
   bool useAudio=audio.Enabled&&audio.Checked;
   if(MessageBox.Show($"Compartilhar a janela {s.Title}?\nÁudio do processo: {useAudio}\nQualquer pessoa com o convite pode assistir.","Confirmar",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
