@@ -19,6 +19,11 @@ sealed class PeerSession : IDisposable {
  readonly ConcurrentDictionary<string,Viewer> viewers=new();
  readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
  public bool WithAudio{get;set;}
+ public string? AnnouncementPeer{get;init;}
+ public string? AnnouncementKey{get;init;}
+ long lastVideo;
+ int disposed;
+ int announced;
  public long Bytes;
  public int Count=>viewers.Values.Count(v=>v.Pc.connectionState==RTCPeerConnectionState.connected);
  public event Action<string>? Status;
@@ -38,7 +43,17 @@ sealed class PeerSession : IDisposable {
   var b=JsonSerializer.SerializeToUtf8Bytes(o);await sendLock.WaitAsync(quit.Token);
   try{if(ws.State==WebSocketState.Open)await ws.SendAsync(new ArraySegment<byte>(b),WebSocketMessageType.Text,true,quit.Token);}finally{sendLock.Release();}
  }
- async Task Heartbeat(){try{while(!quit.IsCancellationRequested){await Task.Delay(5000,quit.Token);await Send(new{type="HEARTBEAT"});}}catch{}}
+ async Task Announce(string state){
+  if(AnnouncementPeer==null||AnnouncementKey==null)return;
+  await Send(new{type="OFFER",dst=AnnouncementPeer,payload=new{type="data",connectionId=AnnouncementKey,metadata=new{tigerEvent=true,key=AnnouncementKey,state}}});
+ }
+ async Task Heartbeat(){try{while(!quit.IsCancellationRequested){
+  await Task.Delay(5000,quit.Token);await Send(new{type="HEARTBEAT"});
+  var last=Interlocked.Read(ref lastVideo);
+  if(AnnouncementPeer!=null&&last>0&&Environment.TickCount64-last<15000){
+   await Announce("live");Interlocked.Exchange(ref announced,1);
+  }
+ }}catch{}}
  async Task ReadLoop(){
   try{while(!quit.IsCancellationRequested){
    using var doc=JsonDocument.Parse(await Receive());var m=doc.RootElement;var type=m.GetProperty("type").GetString();
@@ -86,6 +101,7 @@ sealed class PeerSession : IDisposable {
    if(h>b.Length)continue;
    if((b[0]&16)!=0){if(h+4>b.Length)continue;h+=4+4*((b[h+2]<<8)|b[h+3]);}
    int end=b.Length-((b[0]&32)!=0?b[^1]:0);if(end<=h)continue;
+   if(!audio)Interlocked.Exchange(ref lastVideo,Environment.TickCount64);
    uint stamp=System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(4,4)),ssrc=System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(8,4));
    if(!initialized||ssrc!=lastSsrc){initialized=true;lastSsrc=ssrc;origin=stamp;offset=unchecked((uint)(clock.Elapsed.TotalSeconds*(audio?48000:90000)));}
    uint timestamp=unchecked(offset+stamp-origin);var payload=b[h..end];int marker=b[1]>>7;
@@ -95,5 +111,5 @@ sealed class PeerSession : IDisposable {
   }}catch(ObjectDisposedException){}catch(OperationCanceledException){}catch(Exception e){if(!quit.IsCancellationRequested)Status?.Invoke("Erro RTP: "+e.Message);}
  }
  void Remove(string id){if(viewers.TryRemove(id,out var v))try{v.Pc.close();}catch{}}
- public void Dispose(){quit.Cancel();ws.Abort();ws.Dispose();Video.Dispose();Audio.Dispose();foreach(var id in viewers.Keys)Remove(id);}
+ public void Dispose(){if(Interlocked.Exchange(ref disposed,1)!=0)return;try{if(AnnouncementPeer!=null&&ws.State==WebSocketState.Open)Task.Run(()=>Announce("end")).Wait(TimeSpan.FromMilliseconds(800));}catch{}quit.Cancel();ws.Abort();ws.Dispose();Video.Dispose();Audio.Dispose();foreach(var id in viewers.Keys)Remove(id);}
 }
