@@ -9,8 +9,31 @@ async function release(){
  catch{$("release").textContent="O executável ainda não está disponível em Releases. Não há download pronto nesta versão.";}
 }
 $("join").onclick=()=>{try{let u=new URL($("invite").value.trim());if(u.origin!==location.origin||u.pathname!==location.pathname||!valid(u.hash.slice(1)))throw Error();location.hash=u.hash;location.reload();}catch{$("error").textContent="Convite inválido. Use um link Tiger Stream desta página.";}};
-$("start").onclick=()=>{$("help").textContent="Se o programa não abrir, use Baixar aplicativo e execute o arquivo portátil."};
-if(!valid(room)){release();}else{
+function launcher(){
+ const id="ts-"+random(), token=random(), challenge=random();
+ let socket, ready=false, pending=false, deadline;
+ const start=$("start"), download=$("download"), status=$("launchstatus");
+ const fallback=message=>{pending=false;clearTimeout(deadline);download.hidden=false;$("fallback").hidden=false;$("release").hidden=false;status.textContent=message;release();};
+ try{
+  socket=new WebSocket("wss://0.peerjs.com/peerjs?key=peerjs&id="+id+"&token="+token+"&version=1.5.5");
+  socket.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==="OPEN"){ready=true;return;}
+   if(pending&&m.type==="OFFER"&&m.payload?.type==="data"&&m.payload?.metadata?.tigerLaunch===challenge){
+    pending=false;clearTimeout(deadline);download.hidden=true;$("fallback").hidden=true;$("release").hidden=true;status.textContent="Tiger Stream aberto. Selecione a janela no aplicativo.";
+   }
+  }catch{}};
+  socket.onclose=()=>{ready=false;if(pending)fallback("Não foi possível confirmar a abertura. Se o aplicativo abriu, continue nele.");};
+  socket.onerror=()=>{ready=false;};
+ }catch{}
+ const beat=setInterval(()=>{if(socket?.readyState===1)socket.send(JSON.stringify({type:"HEARTBEAT"}));},5000);
+ start.onclick=()=>{
+  clearTimeout(deadline);pending=true;download.hidden=true;$("fallback").hidden=true;$("release").hidden=true;
+  start.href=ready?"tigerstream://open?launch="+id+"&nonce="+challenge:"tigerstream://open";
+  status.textContent="Abrindo Tiger Stream… Confirme a solicitação do navegador, se aparecer.";
+  deadline=setTimeout(()=>fallback("Não recebemos confirmação de abertura. O aplicativo pode estar ausente, movido ou a confirmação pode ter sido bloqueada."),15000);
+ };
+ window.addEventListener("pagehide",()=>{clearInterval(beat);clearTimeout(deadline);socket?.close();});
+}
+if(!valid(room)){launcher();}else{
  $("home").hidden=true;$("viewer").hidden=false;
  let ws,pc,timer,closed=false;const viewer="ts-"+random();const token=random();const cid=random();let last=0,lastAt=0;
  const state=s=>{$("state").textContent=s;};
