@@ -1,0 +1,25 @@
+name: Compilar Tiger Stream Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['capture/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compilar capturador
+        run: dotnet publish capture/TigerStream.csproj -c Release -r win-x64 --self-contained true -o publish
+      - name: Verificar bot
+        run: node --check bot/bot.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TigerStream-Windows-build-sem-ffmpeg
+          path: publish/
+          if-no-files-found: error
