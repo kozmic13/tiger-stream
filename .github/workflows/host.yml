@@ -1,0 +1,56 @@
+name: Compilar Tiger Host Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['host/**', '.github/workflows/host.yml']
+permissions:
+  contents: read
+concurrency:
+  group: tiger-host-windows
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check host/host.mjs
+      - run: node --check bot/bot.js
+      - name: Compilar EXE único
+        run: dotnet publish host/TigerHost.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o host-publish
+      - name: Verificar executável
+        shell: pwsh
+        run: |
+          $f = Get-Item host-publish/TigerHost.exe
+          if ($f.Length -lt 1000000) { throw 'Executável inválido' }
+          Write-Host "Tiger Host: $($f.Length) bytes"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TigerHost-EXE
+          path: host-publish/TigerHost.exe
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[host-test]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TigerHost-EXE
+      - name: Publicar edição experimental sem alterar release do capturador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: tiger-host-v0.1.0-test.${{ github.run_id }}
+          TARGET: ${{ github.sha }}
+        run: |
+          test -s TigerHost.exe
+          gh release create "$TAG" TigerHost.exe --target "$TARGET" --title "Tiger Host 0.1.0 - protótipo" --notes "EXE portátil experimental. Requer a pasta do TigorBot Music V24.11 já configurada com dependências, chave privada do grupo e credenciais locais. Sem tokens embutidos. Usa PeerJS como sinalização e posse de ID; failover real e exclusão mútua durante falhas de rede ainda não foram validados. Não substitua instalações existentes." --prerelease --latest=false
