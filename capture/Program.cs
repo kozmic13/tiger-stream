@@ -8,14 +8,40 @@ static class Program{
  [STAThread]static void Main(string[] args){
   ApplicationConfiguration.Initialize();
   try{
-   if(args.Length>0&&args[0]!="tigerstream://open"&&args[0]!="tigerstream://open/")throw new Exception("Link inválido.");
+   string? launch=null,nonce=null;
+   if(args.Length>0){
+    var match=System.Text.RegularExpressions.Regex.Match(args[0],@"\Atigerstream://open/?(?:\?launch=(ts-[a-f0-9]{32})&nonce=([a-f0-9]{32}))?\z");
+    if(args.Length!=1||!match.Success)throw new Exception("Link inválido.");
+    if(match.Groups[1].Success){launch=match.Groups[1].Value;nonce=match.Groups[2].Value;}
+   }
+   using var mutex=new Mutex(true,@"Local\TigerStream.Capture",out bool first);
+   if(!first){if(launch!=null)_=ConfirmLaunch(launch,nonce!).GetAwaiter().GetResult();MessageBox.Show("Tiger Stream já está aberto. Use a janela ou o ícone na bandeja.","Tiger Stream");return;}
    using var key=Registry.CurrentUser.CreateSubKey(@"Software\Classes\tigerstream");
    key.SetValue("","URL:Tiger Stream");key.SetValue("URL Protocol","");
    using var command=key.CreateSubKey(@"shell\open\command");
    command.SetValue("",$"\"{Environment.ProcessPath}\" \"%1\"");
-   Application.Run(new PanelForm());
+   using var panel=new PanelForm();
+   if(launch!=null)panel.Shown+=async(_,_)=>{await ConfirmLaunch(launch,nonce!);};
+   Application.Run(panel);
   }catch(Exception e){MessageBox.Show(e.Message,"Tiger Stream");}
  }
+ static async Task<bool> ConfirmLaunch(string id,string nonce){
+  try{
+   using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(8));
+   var ct=timeout.Token;using var socket=new System.Net.WebSockets.ClientWebSocket();
+   var peer="ts-"+Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+   var token=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+   await socket.ConnectAsync(new Uri($"wss://0.peerjs.com/peerjs?key=peerjs&id={peer}&token={token}&version=1.5.5"),ct);
+   using var stream=new MemoryStream();var buffer=new byte[4096];
+   while(true){var received=await socket.ReceiveAsync(new ArraySegment<byte>(buffer),ct);if(received.MessageType==System.Net.WebSockets.WebSocketMessageType.Close)return false;stream.Write(buffer,0,received.Count);if(stream.Length>65536)return false;if(received.EndOfMessage)break;}
+   using var document=System.Text.Json.JsonDocument.Parse(stream.ToArray());
+   if(document.RootElement.GetProperty("type").GetString()!="OPEN")return false;
+   var data=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new{type="OFFER",dst=id,payload=new{type="data",connectionId=nonce,metadata=new{tigerLaunch=nonce}}});
+   await socket.SendAsync(new ArraySegment<byte>(data),System.Net.WebSockets.WebSocketMessageType.Text,true,ct);
+   await Task.Delay(750,ct);return true;
+  }catch{return false;}
+ }
+
 }
 record Source(IntPtr Handle,int Pid,string Title,string Name){public override string ToString()=>Title+" ["+Name+"]";}
 sealed class PanelForm:Form{
