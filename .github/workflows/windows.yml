@@ -36,7 +36,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Falha ao gerar instalador' }
           $setup = Get-Item release/TigerStream_Setup.exe
           Write-Host "Instalador: $($setup.Length) bytes"
-          if ($setup.Length -gt 60MB) { throw 'Instalador excede 60 MiB; publicação bloqueada' }
+          if ($setup.Length -gt 60000000) { throw 'Instalador excede 60 MB; publicação bloqueada' }
       - name: Testar instalação e desinstalação
         shell: pwsh
         run: |
@@ -91,9 +91,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: v0.5.1-test.${{ github.run_id }}
+          TAG: v0.6.0-test.${{ github.run_id }}
           TARGET: ${{ github.sha }}
         run: |
           test -s TigerStream_Portatil.zip
           test -s release/TigerStream_Setup.exe
-          gh release create "$TAG" TigerStream_Portatil.zip release/TigerStream_Setup.exe --target "$TARGET" --title "Tiger Stream - teste experimental" --notes "Instalador em português para Windows 11 x64, com atalho e registro do protocolo. Interface escura redesenhada. Compilação e instalação automatizada validadas; transmissão, áudio, latência e abertura automática ainda precisam de teste real. Não é uma versão estável. O motor FFmpeg é baixado separadamente na primeira utilização." --latest
+          gh release create "$TAG" TigerStream_Portatil.zip release/TigerStream_Setup.exe --target "$TARGET" --title "Tiger Stream - teste experimental" --notes "Instalador em português para Windows 11 x64, com atalho e registro do protocolo. Interface nativa sem rolagem, fontes por categoria e áudio por processo ou saída padrão. Compilação e instalação automatizada validadas; transmissão, áudio, latência e abertura automática ainda precisam de teste real. Não é uma versão estável. O motor FFmpeg é baixado separadamente na primeira utilização." --latest
